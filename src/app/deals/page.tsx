@@ -192,7 +192,7 @@ function BrowseReports() {
                 </DialogTrigger>
                 <DialogContent data-engagement-module="unlock-dialog" className="w-[calc(100%-2rem)] max-w-md rounded-xl">
                   <DialogHeader className="pr-4 text-left">
-                    <DialogTitle className="text-xl">Bought a car recently?</DialogTitle>
+                    <DialogTitle className="text-xl">Do you know what you paid?</DialogTitle>
                     <DialogDescription className="text-base">
                       Share what you paid to help other buyers, or keep browsing for free.
                     </DialogDescription>

@@ -10,6 +10,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { Navigation } from '@/components/navigation'
+import { useContinueShopping } from '@/components/continue-shopping'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -102,7 +103,8 @@ function NewDealForm() {
   const requestedReport = useSearchParams().get('report')
   const reportId = requestedReport && reportIdPattern.test(requestedReport) ? requestedReport : null
   const formPath = reportId ? '/deals/new?report=' + encodeURIComponent(reportId) : '/deals/new'
-  const { data: session, status } = useSession()
+  const destination = reportId ? '/deals/' + encodeURIComponent(reportId) : '/deals'
+  const { status } = useSession()
   const [makes, setMakes] = useState<CarMake[]>([])
   const [models, setModels] = useState<CarModel[]>([])
   const [filteredModels, setFilteredModels] = useState<CarModel[]>([])
@@ -117,6 +119,27 @@ function NewDealForm() {
   const [isCreatingModel, setIsCreatingModel] = useState(false)
 
   const optionalDetails = useRef<HTMLDetailsElement>(null)
+  const action = useRef<'publish' | 'browse' | 'navigate' | null>(null)
+  const [navigating, setNavigating] = useState(false)
+  const [browseAt, setBrowseAt] = useState<'intro' | 'submit'>('intro')
+
+  const openReports = () => {
+    action.current = 'navigate'
+    setNavigating(true)
+    router.push(destination)
+  }
+  const { continueShopping, pending, failed } = useContinueShopping(openReports)
+
+  const browseWithoutPrice = async (from: 'intro' | 'submit') => {
+    if (action.current) return
+    action.current = 'browse'
+    setBrowseAt(from)
+    try {
+      await continueShopping()
+    } finally {
+      if (action.current === 'browse') action.current = null
+    }
+  }
 
   const form = useForm<DealFormData>({
     resolver: zodResolver(dealFormSchema),
@@ -274,21 +297,9 @@ function NewDealForm() {
     setIsClient(true)
   }, [])
 
-  if (status === 'loading' || !isClient || isLoadingData) {
-    return (
-      <div className="min-h-screen bg-gray-50">
-        <Navigation />
-        <div className="container mx-auto px-4 py-8">
-          <div className="flex items-center justify-center h-64">
-            <Loader2 className="h-8 w-8 animate-spin" />
-            <span className="ml-2">Loading car data...</span>
-          </div>
-        </div>
-      </div>
-    )
-  }
-
   const onSubmit = async (data: DealFormData) => {
+    if (action.current) return
+    action.current = 'publish'
     setIsSubmitting(true)
     
     try {
@@ -307,14 +318,28 @@ function NewDealForm() {
 
       await response.json()
       toast.success('Your price report is published')
-      router.push(reportId ? '/deals/' + encodeURIComponent(reportId) : '/deals')
+      openReports()
     } catch (error) {
       console.error('Error creating price report:', error)
       toast.error(error instanceof Error ? error.message : 'Failed to create price report')
     } finally {
+      if (action.current === 'publish') action.current = null
       setIsSubmitting(false)
     }
   }
+
+  const formLoading = status === 'loading' || !isClient || isLoadingData
+  const busy = isSubmitting || pending || navigating
+  const browseFeedback = pending ? (
+    <p role="status" className="text-sm text-gray-600">Opening reports…</p>
+  ) : failed ? (
+    <p role="alert" className="text-sm text-red-700">
+      Couldn’t open the reports.{' '}
+      <button type="button" className="font-medium underline" disabled={busy} onClick={() => void browseWithoutPrice(browseAt)}>
+        Try again
+      </button>
+    </p>
+  ) : null
 
   const currentYear = new Date().getFullYear()
   const years = Array.from({ length: 25 }, (_, i) => currentYear - i + 2)
@@ -325,7 +350,17 @@ function NewDealForm() {
       <main className="mx-auto max-w-3xl px-4 py-8">
         <div data-engagement-module="intro" className="mb-6">
           <h1 className="text-3xl font-bold text-gray-900">Share your price report</h1>
-          {!session && (
+          <Button
+            type="button"
+            variant="outline"
+            className="mt-3 min-h-11"
+            onClick={() => void browseWithoutPrice('intro')}
+            disabled={busy}
+          >
+            I don’t know my price. Keep browsing
+          </Button>
+          {browseAt === 'intro' && browseFeedback}
+          {status === 'unauthenticated' && (
             <p className="mt-2 text-sm text-gray-600">
               You can publish as a guest.{' '}
               <Link href={'/signin?callbackUrl=' + encodeURIComponent(formPath)} className="underline underline-offset-2">
@@ -336,7 +371,12 @@ function NewDealForm() {
           )}
         </div>
 
-        <Form {...form}>
+        {formLoading ? (
+          <p role="status" className="flex items-center gap-2 py-6 text-sm text-gray-600">
+            <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
+            Loading the price report form…
+          </p>
+        ) : <Form {...form}>
           <form
             className="space-y-4"
             onSubmit={form.handleSubmit(onSubmit, (errors) => {
@@ -886,16 +926,19 @@ function NewDealForm() {
             </details>
 
             <div data-engagement-module="submit" className="flex flex-wrap justify-end gap-3">
-              <Button type="button" variant="outline" onClick={() => router.push('/deals')} disabled={isSubmitting}>
-                Cancel
+              <Button type="button" variant="outline" onClick={() => void browseWithoutPrice('submit')} disabled={busy}>
+                Keep browsing
               </Button>
-              <Button type="submit" disabled={isSubmitting}>
+              <Button type="submit" disabled={busy}>
                 {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
                 {isSubmitting ? 'Publishing...' : 'Publish price report'}
               </Button>
+              {browseAt === 'submit' && browseFeedback && (
+                <div className="w-full text-right">{browseFeedback}</div>
+              )}
             </div>
           </form>
-        </Form>
+        </Form>}
       </main>
     </div>
   )

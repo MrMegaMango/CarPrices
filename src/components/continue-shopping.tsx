@@ -2,15 +2,9 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 
-interface ContinueShoppingProps {
-  onContinue: () => void
-  reportId?: string
-}
-
-export function ContinueShopping({ onContinue, reportId }: ContinueShoppingProps) {
+export function useContinueShopping(onContinue: () => void) {
   const request = useRef<AbortController | null>(null)
   const [pending, setPending] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -40,6 +34,17 @@ export function ContinueShopping({ onContinue, reportId }: ContinueShoppingProps
     }
   }
 
+  return { continueShopping, pending, failed }
+}
+
+interface ContinueShoppingProps {
+  onContinue: () => void
+  reportId?: string
+}
+
+export function ContinueShopping({ onContinue, reportId }: ContinueShoppingProps) {
+  const { continueShopping, pending, failed } = useContinueShopping(onContinue)
+
   return (
     <div className="space-y-2">
       <div className="grid gap-2 sm:grid-cols-2">
@@ -56,11 +61,20 @@ export function ContinueShopping({ onContinue, reportId }: ContinueShoppingProps
           aria-disabled={pending}
           aria-busy={pending}
         >
-          {pending && <Loader2 aria-hidden="true" className="animate-spin" />}
           I’m just shopping
         </Button>
       </div>
-      {pending && <p role="status" className="sr-only">Opening reports…</p>}
+      <Button
+        type="button"
+        variant="link"
+        className="min-h-11 w-full underline"
+        onClick={continueShopping}
+        aria-disabled={pending}
+        aria-busy={pending}
+      >
+        I don’t know. Keep browsing
+      </Button>
+      {pending && <p role="status" className="text-center text-sm text-muted-foreground">Opening reports…</p>}
       {failed && <p role="alert" className="text-sm text-red-700">Couldn’t open the reports. Please try again.</p>}
     </div>
   )
