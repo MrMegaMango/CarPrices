@@ -106,7 +106,7 @@ export default function EditDealPage() {
         {error && (
           <div className="bg-red-50 text-red-700 px-4 py-3 rounded mb-6">{error}</div>
         )}
-        <Card>
+        <Card data-engagement-module="edit">
           <CardHeader>
             <CardTitle>Core Details</CardTitle>
           </CardHeader>

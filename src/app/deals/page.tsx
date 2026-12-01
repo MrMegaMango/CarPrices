@@ -141,7 +141,7 @@ function BrowseReports() {
       )}
 
       {error && (
-        <div role="alert" className="flex flex-wrap items-center justify-center gap-3 py-4">
+        <div data-engagement-module="load-error" role="alert" className="flex flex-wrap items-center justify-center gap-3 py-4">
           <p>We couldn’t load these price reports.</p>
           <Button variant="outline" onClick={() => fetchDeals(requestedPage)}>Try again</Button>
         </div>
@@ -158,11 +158,11 @@ function BrowseReports() {
           </p>
 
           {deals.length > 0 ? (
-            <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+            <div data-engagement-module={canBrowseAll ? 'results' : 'preview'} className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
               {deals.map(deal => <DealCard key={deal.id} deal={deal} />)}
             </div>
           ) : (
-            <div className="py-6 text-center">
+            <div data-engagement-module="empty" className="py-6 text-center">
               <p className="mb-3 text-gray-600">
                 {canBrowseAll && query ? 'No reports match your filters.' : 'No price reports yet.'}
               </p>
@@ -172,7 +172,7 @@ function BrowseReports() {
           )}
 
           {!canBrowseAll && deals.length > 0 && (
-            <div className="flex justify-center pb-4">
+            <div data-engagement-module="unlock-cta" className="flex justify-center pb-4">
               <Dialog>
                 <DialogTrigger asChild>
                   <Button size="lg" className="min-h-11">
@@ -180,7 +180,7 @@ function BrowseReports() {
                     {pagination.total > deals.length ? 'See all ' + pagination.total + ' reports' : 'Unlock report filters'}
                   </Button>
                 </DialogTrigger>
-                <DialogContent className="w-[calc(100%-2rem)] max-w-md rounded-xl">
+                <DialogContent data-engagement-module="unlock-dialog" className="w-[calc(100%-2rem)] max-w-md rounded-xl">
                   <DialogHeader className="pr-4 text-left">
                     <DialogTitle className="text-xl">What did you pay for your car?</DialogTitle>
                     <DialogDescription className="text-base">
@@ -201,7 +201,7 @@ function BrowseReports() {
           )}
 
           {canBrowseAll && pagination.page < pagination.pages && !error && (
-            <div className="text-center pt-4">
+            <div data-engagement-module="more" className="text-center pt-4">
               <Button variant="outline" onClick={() => fetchDeals(pagination.page + 1)} disabled={loading}>
                 {loading ? 'Loading…' : 'Load more'}
               </Button>

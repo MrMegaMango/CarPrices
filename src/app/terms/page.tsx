@@ -4,7 +4,7 @@ export default function TermsPage() {
   return (
     <div className="min-h-screen bg-gray-50">
       <Navigation />
-      <main className="container mx-auto px-4 py-10 max-w-3xl">
+      <main data-engagement-module="terms" className="container mx-auto px-4 py-10 max-w-3xl">
         <h1 className="text-3xl font-bold mb-4">Terms of Service</h1>
         <p className="text-sm text-gray-500 mb-8">Last updated: {new Date().toLocaleDateString()}</p>
 

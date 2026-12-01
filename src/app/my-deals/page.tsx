@@ -89,7 +89,7 @@ export default function MyDealsPage() {
     return (
       <div className="min-h-screen bg-gray-50">
         <Navigation />
-        <div className="container mx-auto px-4 py-16 text-center">
+        <div data-engagement-module="sign-in" className="container mx-auto px-4 py-16 text-center">
           <h1 className="text-3xl font-semibold mb-4">Your Deals</h1>
           <p className="text-gray-600 mb-6">Sign in to see and manage your submitted price reports.</p>
           <Button onClick={() => signIn()}>Sign In</Button>
@@ -117,14 +117,14 @@ export default function MyDealsPage() {
             <Loader2 className="h-8 w-8 animate-spin" />
           </div>
         ) : deals.length === 0 ? (
-          <div className="text-center text-gray-600 py-16">
+          <div data-engagement-module="empty" className="text-center text-gray-600 py-16">
             <p className="mb-4">You haven&apos;t shared any deals yet.</p>
             <Button asChild>
               <Link href="/deals/new">Share Your First Report</Link>
             </Button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div data-engagement-module="reports" className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {deals.map(deal => (
               <div key={deal.id} className="space-y-2">
                 <DealCard deal={deal} />
@@ -156,7 +156,7 @@ export default function MyDealsPage() {
         )}
 
         {deals.length > 0 && pagination.page < pagination.pages && (
-          <div className="flex justify-center mt-8">
+          <div data-engagement-module="more" className="flex justify-center mt-8">
             <Button onClick={loadMore} disabled={loadingMore}>
               {loadingMore ? (
                 <span className="inline-flex items-center"><Loader2 className="h-4 w-4 mr-2 animate-spin" /> Loading...</span>

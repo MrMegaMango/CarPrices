@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Toaster } from "@/components/ui/sonner";
 import { Providers } from "@/components/providers";
+import { EngagementTracker } from "@/components/engagement-tracker";
 import { Analytics } from "@vercel/analytics/next";
 import "./globals.css";
 
@@ -38,6 +39,7 @@ export default function RootLayout({
           {children}
           <Toaster />
           <Analytics />
+          {process.env.VERCEL_ENV === "production" && <EngagementTracker />}
         </Providers>
       </body>
     </html>

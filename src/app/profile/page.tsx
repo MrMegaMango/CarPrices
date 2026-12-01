@@ -20,7 +20,7 @@ export default function ProfilePage() {
     return (
       <div className="min-h-screen bg-gray-50">
         <Navigation />
-        <div className="container mx-auto px-4 py-16 text-center">
+        <div data-engagement-module="sign-in" className="container mx-auto px-4 py-16 text-center">
           <h1 className="text-3xl font-semibold mb-4">Profile</h1>
           <p className="text-gray-600 mb-6">Sign in to view your profile.</p>
           <Button onClick={() => signIn()}>Sign In</Button>
@@ -34,7 +34,7 @@ export default function ProfilePage() {
       <Navigation />
       <div className="container mx-auto px-4 py-8 max-w-2xl">
         <h1 className="text-2xl font-semibold mb-6">Your Profile</h1>
-        <div className="bg-white rounded-lg shadow p-6 space-y-4">
+        <div data-engagement-module="account" className="bg-white rounded-lg shadow p-6 space-y-4">
           <div>
             <div className="text-sm text-gray-500">Name</div>
             <div className="font-medium">{session.user?.name || '—'}</div>

@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { useSession, signIn, signOut } from 'next-auth/react'
+import { isAdminEmail } from '@/lib/admin'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -16,7 +17,7 @@ export function Navigation() {
   const { data: session, status } = useSession()
 
   return (
-    <nav className="border-b bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/60">
+    <nav data-engagement-module="navigation" className="border-b bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/60">
       <div className="container mx-auto flex h-16 items-center justify-between px-2 sm:px-4">
         <Link href="/" className="flex items-center min-[480px]:gap-2 font-bold text-xl">
           <Car className="h-6 w-6 text-blue-600" />
@@ -63,11 +64,14 @@ export function Navigation() {
                 <DropdownMenuItem asChild>
                   <Link href="/my-deals">My Deals</Link>
                 </DropdownMenuItem>
-                {session.user?.email === 'amangocoding@gmail.com' && (
+                {isAdminEmail(session.user?.email) && <>
+                  <DropdownMenuItem asChild>
+                    <Link href="/admin/engagement" prefetch={false}>Engagement time</Link>
+                  </DropdownMenuItem>
                   <DropdownMenuItem asChild>
                     <Link href="/admin/backup">Admin Backup</Link>
                   </DropdownMenuItem>
-                )}
+                </>}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={() => signOut()}>
                   <LogOut className="h-4 w-4 mr-2" />

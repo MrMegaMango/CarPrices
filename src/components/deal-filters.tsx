@@ -99,7 +99,7 @@ export function DealFilters({ makes, models, locations = [], onFiltersChange }: 
   )
 
   return (
-    <Card>
+    <Card data-engagement-module="filters">
       <CardHeader className="flex flex-row items-center justify-between">
         <CardTitle className="flex items-center space-x-2">
           <Filter className="h-5 w-5" />

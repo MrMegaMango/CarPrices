@@ -4,7 +4,7 @@ export default function PrivacyPage() {
   return (
     <div className="min-h-screen bg-gray-50">
       <Navigation />
-      <main className="container mx-auto px-4 py-10 max-w-3xl">
+      <main data-engagement-module="policy" className="container mx-auto px-4 py-10 max-w-3xl">
         <h1 className="text-3xl font-bold mb-4">Privacy Policy</h1>
         <p className="text-sm text-gray-500 mb-8">Last updated: {new Date().toLocaleDateString()}</p>
 
@@ -19,6 +19,11 @@ export default function PrivacyPage() {
             When you sign in, we receive basic profile details from your identity provider such as
             name, email, and profile image. When you submit a price report, we store the deal data
             you provide (vehicle, prices, dealer details, and optional notes).
+          </p>
+          <p>
+            We measure how long pages and sections are visible while your browser tab is active.
+            A random ID groups timing updates for a single page view. These measurements use
+            page and section labels and are separate from your account and report contents.
           </p>
 
           <h2 className="text-xl font-semibold mt-6">How we use information</h2>

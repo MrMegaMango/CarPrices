@@ -118,7 +118,7 @@ export default function StatisticsPage() {
         </div>
 
         {/* Metric Cards */}
-        <div className="grid md:grid-cols-4 gap-6 mb-8">
+        <div data-engagement-module="summary" className="grid md:grid-cols-4 gap-6 mb-8">
           <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
               <CardTitle className="text-sm font-medium">Total Deals</CardTitle>
@@ -166,7 +166,7 @@ export default function StatisticsPage() {
 
         {/* Row 1: Deals by Make + Avg Price by Make */}
         <div className="grid md:grid-cols-2 gap-6 mb-8">
-          <Card>
+          <Card data-engagement-module="deals-by-make">
             <CardHeader>
               <CardTitle>Deals by Make</CardTitle>
               <CardDescription>Number of deals per manufacturer</CardDescription>
@@ -184,7 +184,7 @@ export default function StatisticsPage() {
             </CardContent>
           </Card>
 
-          <Card>
+          <Card data-engagement-module="prices-by-make">
             <CardHeader>
               <CardTitle>Avg. Price by Make</CardTitle>
               <CardDescription>Average selling price (makes with 2+ deals)</CardDescription>
@@ -209,7 +209,7 @@ export default function StatisticsPage() {
 
         {/* Row 2: Deals Timeline + Top Models */}
         <div className="grid md:grid-cols-2 gap-6 mb-8">
-          <Card>
+          <Card data-engagement-module="timeline">
             <CardHeader>
               <CardTitle>Deals Timeline</CardTitle>
               <CardDescription>Deals submitted by month</CardDescription>
@@ -231,7 +231,7 @@ export default function StatisticsPage() {
             </CardContent>
           </Card>
 
-          <Card>
+          <Card data-engagement-module="top-models">
             <CardHeader>
               <CardTitle>Top Models</CardTitle>
               <CardDescription>Top 10 make + model combos by deal count</CardDescription>
@@ -259,7 +259,7 @@ export default function StatisticsPage() {
 
         {/* Row 3: Avg Price by Year + Quick Facts */}
         <div className="grid md:grid-cols-2 gap-6 mb-8">
-          <Card>
+          <Card data-engagement-module="prices-by-year">
             <CardHeader>
               <CardTitle>Average Price by Year</CardTitle>
               <CardDescription>Average selling price by model year</CardDescription>
@@ -281,7 +281,7 @@ export default function StatisticsPage() {
             </CardContent>
           </Card>
 
-          <Card>
+          <Card data-engagement-module="quick-facts">
             <CardHeader>
               <CardTitle>Quick Facts</CardTitle>
               <CardDescription>Computed from all deal reports</CardDescription>
@@ -328,7 +328,7 @@ export default function StatisticsPage() {
         </div>
 
         {/* Recent Reports Table */}
-        <Card>
+        <Card data-engagement-module="recent-reports">
           <CardHeader>
             <CardTitle>Recent Reports</CardTitle>
             <CardDescription>5 most recently submitted deals</CardDescription>

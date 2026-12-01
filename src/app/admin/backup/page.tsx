@@ -46,7 +46,7 @@ export default function AdminBackupPage() {
   if (!session) {
     return (
       <div className="container mx-auto px-4 py-8">
-        <div className="max-w-2xl mx-auto text-center">
+        <div data-engagement-module="restricted" className="max-w-2xl mx-auto text-center">
           <Shield className="h-16 w-16 text-gray-400 mx-auto mb-4" />
           <h1 className="text-2xl font-bold text-gray-900 mb-2">Access Restricted</h1>
           <p className="text-gray-600">Please sign in to access the admin panel.</p>
@@ -67,7 +67,7 @@ export default function AdminBackupPage() {
 
         <div className="grid gap-6">
           {/* Export Data Card */}
-          <Card>
+          <Card data-engagement-module="export">
             <CardHeader>
               <CardTitle className="flex items-center space-x-2">
                 <Download className="h-5 w-5" />
@@ -95,7 +95,7 @@ export default function AdminBackupPage() {
           </Card>
 
           {/* Backup Information */}
-          <Card>
+          <Card data-engagement-module="information">
             <CardHeader>
               <CardTitle className="flex items-center space-x-2">
                 <Shield className="h-5 w-5" />
@@ -123,7 +123,7 @@ export default function AdminBackupPage() {
           </Card>
 
           {/* Backup Strategy */}
-          <Card>
+          <Card data-engagement-module="strategy">
             <CardHeader>
               <CardTitle className="flex items-center space-x-2">
                 <AlertTriangle className="h-5 w-5" />
@@ -164,7 +164,7 @@ export default function AdminBackupPage() {
           </Card>
 
           {/* Recommendations */}
-          <Card className="border-orange-200 bg-orange-50">
+          <Card data-engagement-module="recommendations" className="border-orange-200 bg-orange-50">
             <CardHeader>
               <CardTitle className="text-orange-800">Recommendations</CardTitle>
             </CardHeader>

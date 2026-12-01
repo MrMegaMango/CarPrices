@@ -62,7 +62,7 @@ export default function DealDetailPage() {
   if (result.status === 'locked') {
     return (
       <main className="mx-auto max-w-lg px-4 py-12">
-        <div className="rounded-xl border bg-white p-6 sm:p-8">
+        <div data-engagement-module="locked" className="rounded-xl border bg-white p-6 sm:p-8">
           <LockKeyhole aria-hidden="true" className="mb-4 size-6 text-blue-700" />
           <h1 className="text-2xl font-bold text-gray-900">Share your price to see this report</h1>
           <p className="mt-2 text-gray-600">
@@ -85,7 +85,7 @@ export default function DealDetailPage() {
     const missing = result.status === 'missing'
     return (
       <main className="container mx-auto px-4 py-8">
-        <div className="max-w-2xl mx-auto text-center">
+        <div data-engagement-module="unavailable" className="max-w-2xl mx-auto text-center">
           <AlertCircle aria-hidden="true" className="size-16 text-gray-400 mx-auto mb-4" />
           <h1 className="text-2xl font-bold text-gray-900 mb-4">
             {missing ? 'Report not found' : 'We couldn’t load this report'}
@@ -119,8 +119,10 @@ export default function DealDetailPage() {
           </h1>
           <p className="text-gray-600">Shared price report from our community</p>
         </div>
-        <DealCard deal={deal} />
-        <div className="mt-8 text-center">
+        <div data-engagement-module="report">
+          <DealCard deal={deal} />
+        </div>
+        <div data-engagement-module="more-reports" className="mt-8 text-center">
           <p className="text-gray-600 mb-4">
             Find this helpful? Check out more car price reports from our community!
           </p>

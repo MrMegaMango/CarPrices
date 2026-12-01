@@ -26,7 +26,7 @@ function SignInContent() {
         </Button>
       </div>
 
-      <Card>
+      <Card data-engagement-module="sign-in">
         <CardHeader>
           <CardTitle className="text-xl">Sign in</CardTitle>
         </CardHeader>

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth/next'
 import { authOptions } from '@/lib/auth'
+import { isAdminEmail } from '@/lib/admin'
 import { sql } from '@/lib/db'
 
 // This endpoint should be protected and only accessible by admin users
@@ -16,10 +17,7 @@ export async function GET() {
       )
     }
 
-    // For now, allow your email address only - replace with your actual email
-    const adminEmails = ['amangocoding@gmail.com'] // Add your email here
-    
-    if (!adminEmails.includes(session.user.email)) {
+    if (!isAdminEmail(session.user.email)) {
       return NextResponse.json(
         { error: 'Admin access required' },
         { status: 403 }

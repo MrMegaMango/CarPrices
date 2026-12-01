@@ -323,7 +323,7 @@ function NewDealForm() {
     <div className="min-h-screen bg-gray-50">
       <Navigation />
       <main className="mx-auto max-w-3xl px-4 py-8">
-        <div className="mb-6">
+        <div data-engagement-module="intro" className="mb-6">
           <h1 className="text-3xl font-bold text-gray-900">Share your price report</h1>
           {!session && (
             <p className="mt-2 text-sm text-gray-600">
@@ -346,7 +346,7 @@ function NewDealForm() {
               }
             })}
           >
-            <div className="grid gap-4 rounded-lg border bg-white p-4 sm:grid-cols-2 sm:p-6">
+            <div data-engagement-module="required" className="grid gap-4 rounded-lg border bg-white p-4 sm:grid-cols-2 sm:p-6">
               <FormField
                 control={form.control}
                 name="makeId"
@@ -613,10 +613,10 @@ function NewDealForm() {
             </div>
 
             <details ref={optionalDetails} className="rounded-lg border bg-white">
-              <summary className="cursor-pointer rounded-lg px-4 py-3 font-medium text-gray-900 focus-visible:outline-2 sm:px-6">
+              <summary data-engagement-module="optional-toggle" className="cursor-pointer rounded-lg px-4 py-3 font-medium text-gray-900 focus-visible:outline-2 sm:px-6">
                 Add optional details
               </summary>
-              <div className="grid gap-4 border-t p-4 sm:grid-cols-2 sm:p-6">
+              <div data-engagement-module="optional" className="grid gap-4 border-t p-4 sm:grid-cols-2 sm:p-6">
                 <FormField
                   control={form.control}
                   name="trim"
@@ -885,7 +885,7 @@ function NewDealForm() {
               </div>
             </details>
 
-            <div className="flex flex-wrap justify-end gap-3">
+            <div data-engagement-module="submit" className="flex flex-wrap justify-end gap-3">
               <Button type="button" variant="outline" onClick={() => router.push('/deals')} disabled={isSubmitting}>
                 Cancel
               </Button>

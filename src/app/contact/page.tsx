@@ -67,7 +67,7 @@ export default function ContactPage() {
       
       {/* Header Section */}
       <section className="container mx-auto px-4 py-16">
-        <div className="text-center mb-12">
+        <div data-engagement-module="intro" className="text-center mb-12">
           <h1 className="text-4xl font-bold text-gray-900 mb-4">
             Get in Touch
           </h1>
@@ -80,7 +80,7 @@ export default function ContactPage() {
         <div className="grid lg:grid-cols-3 gap-8 max-w-6xl mx-auto">
           {/* Contact Form */}
           <div className="lg:col-span-2">
-            <Card>
+            <Card data-engagement-module="form">
               <CardHeader>
                 <CardTitle className="flex items-center space-x-2">
                   <MessageSquare className="h-5 w-5 text-blue-600" />
@@ -170,7 +170,7 @@ export default function ContactPage() {
 
           {/* Contact Information */}
           <div className="space-y-6">
-            <Card>
+            <Card data-engagement-module="information">
               <CardHeader>
                 <CardTitle className="flex items-center space-x-2">
                   <Mail className="h-5 w-5 text-blue-600" />
@@ -211,7 +211,7 @@ export default function ContactPage() {
               </CardContent>
             </Card>
 
-            <Card>
+            <Card data-engagement-module="faq">
               <CardHeader>
                 <CardTitle>Frequently Asked Questions</CardTitle>
               </CardHeader>
@@ -247,7 +247,7 @@ export default function ContactPage() {
       </section>
 
       <Dialog open={showConfirmation} onOpenChange={setShowConfirmation}>
-        <DialogContent className="sm:max-w-md p-8">
+        <DialogContent data-engagement-module="confirmation" className="sm:max-w-md p-8">
           <DialogHeader>
             <div className="flex justify-center mb-6">
               <div className="rounded-full bg-green-100 p-4">
@@ -270,7 +270,7 @@ export default function ContactPage() {
       </Dialog>
 
       {/* Footer */}
-      <footer className="bg-gray-900 text-white py-12 mt-16">
+      <footer data-engagement-module="footer" className="bg-gray-900 text-white py-12 mt-16">
         <div className="container mx-auto px-4">
           <div className="flex flex-col md:flex-row justify-between items-center">
             <div className="flex items-center space-x-2 mb-4 md:mb-0">

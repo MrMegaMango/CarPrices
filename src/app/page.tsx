@@ -66,7 +66,7 @@ export default async function Home() {
       <Navigation />
       
       {/* Hero Section */}
-      <section className="container mx-auto px-4 py-16 text-center">
+      <section data-engagement-module="intro" className="container mx-auto px-4 py-16 text-center">
         <div className="max-w-4xl mx-auto">
           <h1 className="text-5xl font-bold text-gray-900 mb-6">
             Real Car Price Reports from
@@ -95,7 +95,7 @@ export default async function Home() {
       </section>
 
       {/* Features Section */}
-      <section className="container mx-auto px-4 py-16">
+      <section data-engagement-module="features" className="container mx-auto px-4 py-16">
         <div className="text-center mb-12">
           <h2 className="text-3xl font-bold text-gray-900 mb-4">
             How CarDeals Works
@@ -145,7 +145,7 @@ export default async function Home() {
       </section>
 
       {/* Stats Section */}
-      <section className="bg-white py-16">
+      <section data-engagement-module="statistics" className="bg-white py-16">
         <div className="container mx-auto px-4">
           <div className="text-center mb-12">
             <h2 className="text-3xl font-bold text-gray-900 mb-4">
@@ -185,7 +185,7 @@ export default async function Home() {
 
 
       {/* Footer */}
-      <footer className="bg-gray-900 text-white py-12">
+      <footer data-engagement-module="footer" className="bg-gray-900 text-white py-12">
         <div className="container mx-auto px-4">
           <div className="flex flex-col md:flex-row justify-between items-center">
             <div className="flex items-center space-x-2 mb-4 md:mb-0">
