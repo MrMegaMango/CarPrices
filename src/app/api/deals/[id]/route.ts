@@ -1,40 +1,40 @@
-import { NextResponse } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
 import { sql } from '@/lib/db'
 import { getServerSession } from 'next-auth/next'
 import type { Session } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { z } from 'zod'
+import { PREVIEW_LIMIT, getReportAccess, privateReportHeaders, publicReport, reportJoins } from '@/lib/report-access'
 
 export async function GET(
-  request: Request,
+  request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const { id } = await params
-    const rows = await sql`
-      select 
-        d.*,
-        ma.name as "make.name",
-        mo.name as "model.name",
-        u.name as "user.name",
-        u.email as "user.email"
-      from car_deals d
-      join car_makes ma on ma.id = d."makeId"
-      join car_models mo on mo.id = d."modelId"
-      join users u on u.id = d."userId"
-      where d.id = ${id}
-      limit 1
-    ` as Array<Record<string, unknown>>
-    const deal = rows[0]
+    const { canBrowseAll, userId } = await getReportAccess(request)
+    const [row] = await sql(`
+      select case when $2::boolean or d."userId" = $3 or d.id in (
+        select id from car_deals where "isPublic" order by "createdAt" desc, id desc limit $4
+      ) then ${publicReport} end as report
+      ${reportJoins}
+      where d.id = $1 and (d."isPublic" or d."userId" = $3)
+    `, [id, canBrowseAll, userId, PREVIEW_LIMIT]) as Array<{ report: Record<string, unknown> | null }>
 
-    if (!deal) {
+    if (!row) {
       return NextResponse.json(
         { error: 'Deal not found' },
-        { status: 404 }
+        { status: 404, headers: privateReportHeaders }
       )
     }
 
-    return NextResponse.json(deal)
+    if (!row.report) {
+      return NextResponse.json(
+        { code: 'REPORT_REQUIRED', error: 'Share your price report to view this deal.' },
+        { status: 403, headers: privateReportHeaders }
+      )
+    }
+    return NextResponse.json(row.report, { headers: privateReportHeaders })
   } catch (error) {
     console.error('Error fetching deal:', error)
     return NextResponse.json(

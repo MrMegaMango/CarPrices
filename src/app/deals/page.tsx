@@ -1,208 +1,228 @@
 'use client'
 
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import Link from 'next/link'
+import { useRouter, useSearchParams } from 'next/navigation'
+import { Loader2, LockKeyhole } from 'lucide-react'
 import { Navigation } from '@/components/navigation'
 import { DealFilters } from '@/components/deal-filters'
 import { DealCard } from '@/components/deal-card'
 import { Button } from '@/components/ui/button'
-import { Loader2 } from 'lucide-react'
-import { CarDealWithRelations, CarMake, CarModel } from '@/types'
+import {
+  Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader,
+  DialogTitle, DialogTrigger,
+} from '@/components/ui/dialog'
+import type { CarDealWithRelations, CarMake, CarModel } from '@/types'
 
 interface DealsResponse {
   deals: CarDealWithRelations[]
-  pagination: {
-    page: number
-    limit: number
-    total: number
-    pages: number
-  }
+  access: { canBrowseAll: boolean; previewLimit: number }
+  pagination: { page: number; limit: number; total: number; pages: number }
 }
 
 const LIMIT = 20
 
-export default function DealsPage() {
-  const [deals, setDeals] = useState<CarDealWithRelations[]>([])
+function LoadingReports() {
+  return (
+    <div role="status" className="flex items-center justify-center py-16">
+      <Loader2 aria-hidden="true" className="size-6 animate-spin" />
+      <span className="sr-only">Loading price reports</span>
+    </div>
+  )
+}
+
+async function fetchFilterOptions<T>(url: string, signal: AbortSignal): Promise<T[]> {
+  const response = await fetch(url, { signal })
+  if (!response.ok) return []
+  const data = await response.json()
+  return Array.isArray(data) ? data : []
+}
+
+function BrowseReports() {
+  const router = useRouter()
+  const query = useSearchParams().toString()
+  const [result, setResult] = useState<DealsResponse | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(false)
+  const [requestedPage, setRequestedPage] = useState(1)
+  const activeRequest = useRef<AbortController | null>(null)
   const [makes, setMakes] = useState<CarMake[]>([])
   const [models, setModels] = useState<CarModel[]>([])
   const [locations, setLocations] = useState<string[]>([])
-  const [loading, setLoading] = useState(true)
-  const [loadingMore, setLoadingMore] = useState(false)
-  const [pagination, setPagination] = useState({
-    page: 1,
-    limit: LIMIT,
-    total: 0,
-    pages: 0,
-  })
-  const [filters, setFilters] = useState<Record<string, string>>({})
-  const filtersRef = useRef(filters)
-  filtersRef.current = filters
+  const [filterVersion, setFilterVersion] = useState(0)
+  const restoreFiltersAt = useRef<string | null>(null)
+  const canBrowseAll = result?.access.canBrowseAll
 
-  const fetchDeals = useCallback(async (page: number, currentFilters: Record<string, string>, append: boolean) => {
+  const fetchDeals = useCallback(async (page: number) => {
+    activeRequest.current?.abort()
+    const controller = new AbortController()
+    activeRequest.current = controller
+    setRequestedPage(page)
+    setLoading(true)
+    setError(false)
     try {
-      if (append) {
-        setLoadingMore(true)
-      } else {
-        setLoading(true)
-      }
-
-      const params = new URLSearchParams({
-        page: page.toString(),
-        limit: LIMIT.toString(),
-        ...currentFilters,
+      const params = new URLSearchParams(query)
+      params.set('page', String(page))
+      params.set('limit', String(LIMIT))
+      const response = await fetch('/api/deals?' + params, {
+        signal: controller.signal,
+        cache: 'no-store',
       })
-
-      const response = await fetch(`/api/deals?${params}`)
+      if (!response.ok) throw new Error('Unable to load price reports')
       const data: DealsResponse = await response.json()
-
-      if (append) {
-        setDeals(prev => [...prev, ...data.deals])
-      } else {
-        setDeals(data.deals)
-      }
-
-      setPagination(data.pagination)
-    } catch (error) {
-      console.error('Error fetching deals:', error)
+      if (controller.signal.aborted) return
+      setResult(previous => {
+        if (page > 1 && data.access.canBrowseAll && previous) {
+          return { ...data, deals: [...previous.deals, ...data.deals] }
+        }
+        return data
+      })
+    } catch {
+      if (!controller.signal.aborted) setError(true)
     } finally {
-      setLoading(false)
-      setLoadingMore(false)
+      if (!controller.signal.aborted) setLoading(false)
     }
-  }, [])
+  }, [query])
 
   useEffect(() => {
-    const fetchMakes = async () => {
-      try {
-        const response = await fetch('/api/makes')
-        if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`)
-        const data = await response.json()
-        setMakes(Array.isArray(data) ? data : [])
-      } catch (error) {
-        console.error('Error fetching makes:', error)
-        setMakes([])
-      }
-    }
-    const fetchModels = async () => {
-      try {
-        const response = await fetch('/api/models')
-        if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`)
-        const data = await response.json()
-        setModels(Array.isArray(data) ? data : [])
-      } catch (error) {
-        console.error('Error fetching models:', error)
-        setModels([])
-      }
-    }
-    const fetchLocations = async () => {
-      try {
-        const response = await fetch('/api/locations')
-        if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`)
-        const data = await response.json()
-        setLocations(Array.isArray(data) ? data : [])
-      } catch (error) {
-        console.error('Error fetching locations:', error)
-        setLocations([])
-      }
-    }
-    fetchMakes()
-    fetchModels()
-    fetchLocations()
-    fetchDeals(1, {}, false)
+    void fetchDeals(1)
+    return () => activeRequest.current?.abort()
   }, [fetchDeals])
 
   useEffect(() => {
-    if (Object.keys(filters).length > 0) {
-      fetchDeals(1, filters, false)
+    if (!canBrowseAll) return
+    const controller = new AbortController()
+    const { signal } = controller
+    const loadOptions = async () => {
+      const options = await Promise.allSettled([
+        fetchFilterOptions<CarMake>('/api/makes', signal),
+        fetchFilterOptions<CarModel>('/api/models', signal),
+        fetchFilterOptions<string>('/api/locations', signal),
+      ] as const)
+      if (signal.aborted) return
+      if (options[0].status === 'fulfilled') setMakes(options[0].value)
+      if (options[1].status === 'fulfilled') setModels(options[1].value)
+      if (options[2].status === 'fulfilled') setLocations(options[2].value)
     }
-  }, [filters, fetchDeals])
+    void loadOptions()
+    return () => controller.abort()
+  }, [canBrowseAll])
 
-  const loadMore = () => {
-    if (pagination.page < pagination.pages) {
-      fetchDeals(pagination.page + 1, filtersRef.current, true)
+  useEffect(() => {
+    const restoreFilters = () => { restoreFiltersAt.current = new URLSearchParams(window.location.search).toString() }
+    window.addEventListener('popstate', restoreFilters)
+    return () => window.removeEventListener('popstate', restoreFilters)
+  }, [])
+
+  useEffect(() => {
+    if (query === restoreFiltersAt.current) {
+      restoreFiltersAt.current = null
+      setFilterVersion(version => version + 1)
     }
+  }, [query])
+
+  const resetFilters = () => {
+    restoreFiltersAt.current = ''
+    router.replace('/deals', { scroll: false })
   }
 
-  const handleFiltersChange = (newFilters: Record<string, string>) => {
-    setFilters(newFilters)
-  }
+  const waitingForFirstPage = loading && requestedPage === 1
+  const { deals = [], pagination } = result ?? {}
 
-  if (loading && deals.length === 0) {
-    return (
-      <div className="min-h-screen bg-gray-50">
-        <Navigation />
-        <div className="container mx-auto px-4 py-8">
-          <div className="flex items-center justify-center h-64">
-            <Loader2 className="h-8 w-8 animate-spin" />
-          </div>
+  return (
+    <div className="space-y-6">
+      {canBrowseAll && (
+        <DealFilters
+          key={filterVersion}
+          makes={makes}
+          models={models}
+          locations={locations}
+        />
+      )}
+
+      {error && (
+        <div role="alert" className="flex flex-wrap items-center justify-center gap-3 py-4">
+          <p>We couldn’t load these price reports.</p>
+          <Button variant="outline" onClick={() => fetchDeals(requestedPage)}>Try again</Button>
         </div>
-      </div>
-    )
-  }
+      )}
 
+      {waitingForFirstPage && <LoadingReports />}
+
+      {pagination && !waitingForFirstPage && !(error && requestedPage === 1) && (
+        <>
+          <p className="text-sm text-gray-600" aria-live="polite">
+            {canBrowseAll
+              ? pagination.total + (pagination.total === 1 ? ' price report found' : ' price reports found')
+              : 'Free preview · ' + deals.length + ' of ' + pagination.total + ' reports'}
+          </p>
+
+          {deals.length > 0 ? (
+            <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+              {deals.map(deal => <DealCard key={deal.id} deal={deal} />)}
+            </div>
+          ) : (
+            <div className="py-6 text-center">
+              <p className="mb-3 text-gray-600">
+                {canBrowseAll && query ? 'No reports match your filters.' : 'No price reports yet.'}
+              </p>
+              {canBrowseAll && query && <Button variant="outline" onClick={resetFilters}>Clear filters</Button>}
+              {!canBrowseAll && <Button asChild><Link href="/deals/new">Share the first price report</Link></Button>}
+            </div>
+          )}
+
+          {!canBrowseAll && deals.length > 0 && (
+            <div className="flex justify-center pb-4">
+              <Dialog>
+                <DialogTrigger asChild>
+                  <Button size="lg" className="min-h-11">
+                    <LockKeyhole aria-hidden="true" />
+                    {pagination.total > deals.length ? 'See all ' + pagination.total + ' reports' : 'Unlock report filters'}
+                  </Button>
+                </DialogTrigger>
+                <DialogContent className="w-[calc(100%-2rem)] max-w-md rounded-xl">
+                  <DialogHeader className="pr-4 text-left">
+                    <DialogTitle className="text-xl">What did you pay for your car?</DialogTitle>
+                    <DialogDescription className="text-base">
+                      Share your own car price to unlock all reports and filters. You can submit as a guest.
+                    </DialogDescription>
+                  </DialogHeader>
+                  <DialogFooter className="gap-2 sm:space-x-0">
+                    <DialogClose asChild>
+                      <Button className="min-h-11" variant="outline">Back to preview</Button>
+                    </DialogClose>
+                    <Button className="min-h-11" asChild>
+                      <Link href="/deals/new">Share my price</Link>
+                    </Button>
+                  </DialogFooter>
+                </DialogContent>
+              </Dialog>
+            </div>
+          )}
+
+          {canBrowseAll && pagination.page < pagination.pages && !error && (
+            <div className="text-center pt-4">
+              <Button variant="outline" onClick={() => fetchDeals(pagination.page + 1)} disabled={loading}>
+                {loading ? 'Loading…' : 'Load more'}
+              </Button>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+
+export default function DealsPage() {
   return (
     <div className="min-h-screen bg-gray-50">
       <Navigation />
-      
-      <div className="container mx-auto px-4 py-8">
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-gray-900 mb-2">
-            Car Price Reports
-          </h1>
-          <p className="text-gray-600">
-            Browse real price reports shared by car buyers like you
-          </p>
-        </div>
-
-        <div className="space-y-6">
-          <DealFilters
-            makes={makes}
-            models={models}
-            locations={locations}
-            onFiltersChange={handleFiltersChange}
-          />
-
-          <div className="flex justify-between items-center">
-            <p className="text-sm text-gray-600">
-              {pagination.total} price reports found
-            </p>
-          </div>
-
-          {deals.length === 0 ? (
-            <div className="text-center py-12">
-              <p className="text-gray-500 mb-4">No price reports found matching your criteria.</p>
-              <Button onClick={() => setFilters({})}>
-                Clear Filters
-              </Button>
-            </div>
-          ) : (
-            <>
-              <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-                {deals.map((deal) => (
-                  <DealCard key={deal.id} deal={deal} />
-                ))}
-              </div>
-
-              {pagination.page < pagination.pages && (
-                <div className="text-center pt-8">
-                  <Button 
-                    onClick={loadMore} 
-                    disabled={loadingMore}
-                    variant="outline"
-                  >
-                    {loadingMore ? (
-                      <>
-                        <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                        Loading...
-                      </>
-                    ) : (
-                      'Load More'
-                    )}
-                  </Button>
-                </div>
-              )}
-            </>
-          )}
-        </div>
-      </div>
+      <main className="container mx-auto px-4 py-8">
+        <h1 className="mb-6 text-3xl font-bold text-gray-900">Car Price Reports</h1>
+        <Suspense fallback={<LoadingReports />}>
+          <BrowseReports />
+        </Suspense>
+      </main>
     </div>
   )
 }

@@ -1,15 +1,16 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { Suspense, useState, useEffect, useCallback, useRef, type ComponentProps } from 'react'
 
-import { useRouter } from 'next/navigation'
+import Link from 'next/link'
+import { useRouter, useSearchParams } from 'next/navigation'
+import { format } from 'date-fns'
 import { useSession } from 'next-auth/react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { Navigation } from '@/components/navigation'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -30,9 +31,42 @@ import {
   FormMessage,
 } from '@/components/ui/form'
 import { toast } from 'sonner'
-import { Loader2, Car, DollarSign, Calendar } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { CarMake, CarModel } from '@/types'
 
+type NumberInputProps = Omit<ComponentProps<typeof Input>, 'value' | 'onChange'> & {
+  value?: number
+  onChange: (value: number | undefined) => void
+  currency?: boolean
+}
+
+// Keep the text being edited (including separators and a trailing decimal) in the field.
+function NumberInput({ value, onChange, currency, inputMode = 'decimal', ...props }: NumberInputProps) {
+  const [text, setText] = useState(value === undefined ? '' : String(value))
+
+  return (
+    <Input
+      {...props}
+      type="text"
+      inputMode={inputMode}
+      value={text}
+      onChange={(event) => {
+        const raw = event.target.value
+        setText(raw)
+        if (!raw.trim()) {
+          onChange(undefined)
+          return
+        }
+        const amount = currency ? raw.trim().replace(/^(-?)\$\s*/, '$1') : raw.trim()
+        const valid = /^-?(?:(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d*)?|\.\d+)$/.test(amount)
+        const number = Number(amount.replaceAll(',', ''))
+        onChange(valid && (inputMode !== 'numeric' || Number.isInteger(number)) ? number : NaN)
+      }}
+    />
+  )
+}
+
+const dollarAmount = z.number({ error: 'Enter a dollar amount, such as 32,500.50' })
 const dealFormSchema = z.object({
   makeId: z.string().min(1, 'Please select a make'),
   modelId: z.string().min(1, 'Please select a model'),
@@ -40,18 +74,18 @@ const dealFormSchema = z.object({
   trim: z.string().optional(),
   exteriorColor: z.string().optional(),
   interiorColor: z.string().optional(),
-  msrp: z.number().positive('MSRP must be positive'),
-  sellingPrice: z.number().positive('Selling price must be positive'),
-  otdPrice: z.number().positive().optional(),
-  rebates: z.number().optional(),
+  msrp: dollarAmount.positive('MSRP must be positive'),
+  sellingPrice: dollarAmount.positive('Selling price must be positive'),
+  otdPrice: dollarAmount.positive('Out-the-door price must be positive').optional(),
+  rebates: dollarAmount.optional(),
 
   dealerName: z.string().optional(),
   dealerLocation: z.string().optional(),
   dealDate: z.string().min(1, 'Please select a deal date'),
   financingRate: z.number().optional(),
   financingTerm: z.number().optional(),
-  downPayment: z.number().optional(),
-  monthlyPayment: z.number().optional(),
+  downPayment: dollarAmount.optional(),
+  monthlyPayment: dollarAmount.optional(),
   notes: z.string().optional(),
   isLeased: z.boolean(),
   leaseTermMonths: z.number().optional(),
@@ -60,8 +94,14 @@ const dealFormSchema = z.object({
 
 type DealFormData = z.infer<typeof dealFormSchema>
 
-export default function NewDealPage() {
+// Reports use random hex IDs, legacy CUIDs, or forum import keys.
+const reportIdPattern = /^(?:[a-f0-9]{32}|c[a-z0-9]{24}|forum_[A-Za-z0-9_-]+)$/
+
+function NewDealForm() {
   const router = useRouter()
+  const requestedReport = useSearchParams().get('report')
+  const reportId = requestedReport && reportIdPattern.test(requestedReport) ? requestedReport : null
+  const formPath = reportId ? '/deals/new?report=' + encodeURIComponent(reportId) : '/deals/new'
   const { data: session, status } = useSession()
   const [makes, setMakes] = useState<CarMake[]>([])
   const [models, setModels] = useState<CarModel[]>([])
@@ -76,11 +116,13 @@ export default function NewDealPage() {
   const [isCreatingMake, setIsCreatingMake] = useState(false)
   const [isCreatingModel, setIsCreatingModel] = useState(false)
 
+  const optionalDetails = useRef<HTMLDetailsElement>(null)
+
   const form = useForm<DealFormData>({
     resolver: zodResolver(dealFormSchema),
     defaultValues: {
       isLeased: false,
-      dealDate: new Date().toISOString().split('T')[0],
+      dealDate: format(new Date(), 'yyyy-MM-dd'),
     },
   })
 
@@ -246,8 +288,6 @@ export default function NewDealPage() {
     )
   }
 
-  // Remove hard sign-in gate; allow guests to continue
-
   const onSubmit = async (data: DealFormData) => {
     setIsSubmitting(true)
     
@@ -266,8 +306,8 @@ export default function NewDealPage() {
       }
 
       await response.json()
-      toast.success('Price report created successfully!')
-      router.push('/deals')
+      toast.success('Your price report is published')
+      router.push(reportId ? '/deals/' + encodeURIComponent(reportId) : '/deals')
     } catch (error) {
       console.error('Error creating price report:', error)
       toast.error(error instanceof Error ? error.message : 'Failed to create price report')
@@ -282,692 +322,589 @@ export default function NewDealPage() {
   return (
     <div className="min-h-screen bg-gray-50">
       <Navigation />
-      
-      <div className="container mx-auto px-4 py-8">
-        <div className="max-w-4xl mx-auto">
-          <div className="mb-8">
-            <h1 className="text-3xl font-bold text-gray-900 mb-2">
-              Share Your Price Report
-            </h1>
-            <p className="text-gray-600">
-              Help others by sharing your car buying experience and pricing details
+      <main className="mx-auto max-w-3xl px-4 py-8">
+        <div className="mb-6">
+          <h1 className="text-3xl font-bold text-gray-900">Share your price report</h1>
+          {!session && (
+            <p className="mt-2 text-sm text-gray-600">
+              You can publish as a guest.{' '}
+              <Link href={'/signin?callbackUrl=' + encodeURIComponent(formPath)} className="underline underline-offset-2">
+                Sign in
+              </Link>{' '}
+              to manage your report later.
             </p>
-            <div className="mt-4 rounded-md border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">
-              <p className="mb-2">
-                You can submit <span className="font-medium">as a guest</span> — no personal information required.
-              </p>
-              <p>
-                If you sign in, your account is used only to let you <span className="font-medium">manage your own submissions</span>. We do not collect or sell personal data.
-              </p>
-            </div>
-            {!session && (
-              <div className="mt-4 flex flex-wrap gap-2">
-                <Button onClick={() => router.push('/signin')}>
-                  Sign in (optional)
-                </Button>
-                <Button variant="outline" onClick={() => { /* guest continues with the form */ }}>
-                  Continue as guest
-                </Button>
-              </div>
-            )}
-          </div>
-
-          <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-              {/* Vehicle Information */}
-              <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center space-x-2">
-                    <Car className="h-5 w-5" />
-                    <span>Vehicle Information</span>
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="grid gap-6 md:grid-cols-2">
-                  <FormField
-                    control={form.control}
-                    name="makeId"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Make</FormLabel>
-                        <Select 
-                          onValueChange={(value) => {
-                            if (value === '__add_custom__') {
-                              setShowCustomMake(true)
-                              return
-                            }
-                            field.onChange(value)
-                          }} 
-                          value={field.value}
-                        >
-                          <FormControl>
-                            <SelectTrigger>
-                              <SelectValue placeholder="Select make" />
-                            </SelectTrigger>
-                          </FormControl>
-                          <SelectContent>
-                            {Array.isArray(makes) && makes.length > 0 && makes.map((make) => (
-                              <SelectItem key={make.id} value={make.id}>
-                                {make.name}
-                              </SelectItem>
-                            ))}
-                            <SelectItem 
-                              value="__add_custom__" 
-                              onClick={(e) => {
-                                e.preventDefault()
-                                setShowCustomMake(true)
-                              }}
-                              className="text-blue-600 font-medium"
-                            >
-                              + Add Custom Make
-                            </SelectItem>
-                            {makes.length === 0 && (
-                              <SelectItem value="__loading__" disabled>
-                                Loading makes...
-                              </SelectItem>
-                            )}
-                          </SelectContent>
-                        </Select>
-                        <FormMessage />
-                        
-                        {/* Custom Make Input */}
-                        {showCustomMake && (
-                          <div className="mt-2 p-3 border rounded-md bg-blue-50">
-                            <div className="flex items-center gap-2">
-                              <Input
-                                placeholder="Enter custom make name"
-                                value={customMakeName}
-                                onChange={(e) => setCustomMakeName(e.target.value)}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter') {
-                                    e.preventDefault()
-                                    createCustomMake()
-                                  }
-                                }}
-                              />
-                              <Button
-                                type="button"
-                                onClick={createCustomMake}
-                                disabled={isCreatingMake || !customMakeName.trim()}
-                                size="sm"
-                              >
-                                {isCreatingMake ? (
-                                  <Loader2 className="h-4 w-4 animate-spin" />
-                                ) : (
-                                  'Add'
-                                )}
-                              </Button>
-                              <Button
-                                type="button"
-                                variant="outline"
-                                onClick={() => {
-                                  setShowCustomMake(false)
-                                  setCustomMakeName('')
-                                }}
-                                size="sm"
-                              >
-                                Cancel
-                              </Button>
-                            </div>
-                          </div>
-                        )}
-                      </FormItem>
-                    )}
-                  />
-
-                  <FormField
-                    control={form.control}
-                    name="modelId"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Model</FormLabel>
-                        <Select 
-                          onValueChange={(value) => {
-                            if (value === '__add_custom_model__') {
-                              setShowCustomModel(true)
-                              return
-                            }
-                            field.onChange(value)
-                          }} 
-                          value={field.value} 
-                          disabled={!selectedMakeId}
-                        >
-                          <FormControl>
-                            <SelectTrigger>
-                              <SelectValue placeholder="Select model" />
-                            </SelectTrigger>
-                          </FormControl>
-                          <SelectContent>
-                            {Array.isArray(filteredModels) && filteredModels.length > 0 && filteredModels.map((model) => (
-                              <SelectItem key={model.id} value={model.id}>
-                                {model.name}
-                              </SelectItem>
-                            ))}
-                            {selectedMakeId && (
-                              <SelectItem 
-                                value="__add_custom_model__" 
-                                onClick={(e) => {
-                                  e.preventDefault()
-                                  setShowCustomModel(true)
-                                }}
-                                className="text-blue-600 font-medium"
-                              >
-                                + Add Custom Model
-                              </SelectItem>
-                            )}
-                            {!selectedMakeId && (
-                              <SelectItem value="__select_make_first__" disabled>
-                                Select a make first
-                              </SelectItem>
-                            )}
-                          </SelectContent>
-                        </Select>
-                        <FormMessage />
-                        
-                        {/* Custom Model Input */}
-                        {showCustomModel && (
-                          <div className="mt-2 p-3 border rounded-md bg-blue-50">
-                            <div className="flex items-center gap-2">
-                              <Input
-                                placeholder="Enter custom model name"
-                                value={customModelName}
-                                onChange={(e) => setCustomModelName(e.target.value)}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter') {
-                                    e.preventDefault()
-                                    createCustomModel()
-                                  }
-                                }}
-                              />
-                              <Button
-                                type="button"
-                                onClick={createCustomModel}
-                                disabled={isCreatingModel || !customModelName.trim()}
-                                size="sm"
-                              >
-                                {isCreatingModel ? (
-                                  <Loader2 className="h-4 w-4 animate-spin" />
-                                ) : (
-                                  'Add'
-                                )}
-                              </Button>
-                              <Button
-                                type="button"
-                                variant="outline"
-                                onClick={() => {
-                                  setShowCustomModel(false)
-                                  setCustomModelName('')
-                                }}
-                                size="sm"
-                              >
-                                Cancel
-                              </Button>
-                            </div>
-                          </div>
-                        )}
-                      </FormItem>
-                    )}
-                  />
-
-                  <FormField
-                    control={form.control}
-                    name="year"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Year</FormLabel>
-                        <Select onValueChange={(value) => field.onChange(parseInt(value))}>
-                          <FormControl>
-                            <SelectTrigger>
-                              <SelectValue placeholder="Select year" />
-                            </SelectTrigger>
-                          </FormControl>
-                          <SelectContent>
-                            {years.map((year) => (
-                              <SelectItem key={year} value={year.toString()}>
-                                {year}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-                  <FormField
-                    control={form.control}
-                    name="trim"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>
-                          Trim <span className="opacity-50">(Optional)</span>
-                        </FormLabel>
-                        <FormControl>
-                          <Input placeholder="e.g., LX, EX, Sport" className="placeholder:opacity-50" {...field} />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-                  <FormField
-                    control={form.control}
-                    name="exteriorColor"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>
-                          Exterior Color <span className="opacity-50">(Optional)</span>
-                        </FormLabel>
-                        <FormControl>
-                          <Input placeholder="e.g., Deep Blue" className="placeholder:opacity-50" {...field} />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-                  <FormField
-                    control={form.control}
-                    name="interiorColor"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>
-                          Interior Color <span className="opacity-50">(Optional)</span>
-                        </FormLabel>
-                        <FormControl>
-                          <Input placeholder="e.g., Black" className="placeholder:opacity-50" {...field} />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                </CardContent>
-              </Card>
-
-              {/* Pricing Information */}
-              <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center space-x-2">
-                    <DollarSign className="h-5 w-5" />
-                    <span>Pricing Information</span>
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="grid gap-6 md:grid-cols-2">
-                  <FormField
-                    control={form.control}
-                    name="msrp"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>MSRP ($)</FormLabel>
-                        <FormControl>
-                          <Input 
-                            type="text" 
-                            inputMode="decimal"
-                            placeholder="e.g., 35,000" 
-                            className="placeholder:opacity-50"
-                            {...field}
-                            onChange={(e) => field.onChange(parseFloat(e.target.value))}
-                          />
-                        </FormControl>
-                        <FormDescription>Manufacturer&apos;s Suggested Retail Price</FormDescription>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-                  <FormField
-                    control={form.control}
-                    name="sellingPrice"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Sale price (before taxes/fees) ($)</FormLabel>
-                        <FormControl>
-                          <Input 
-                            type="text" 
-                            inputMode="decimal"
-                            placeholder="e.g., 32,000" 
-                            className="placeholder:opacity-50"
-                            {...field}
-                            onChange={(e) => field.onChange(parseFloat(e.target.value))}
-                          />
-                        </FormControl>
-                        <FormDescription>The final negotiated vehicle price before taxes, title, license, and dealer fees.</FormDescription>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-                  <FormField
-                    control={form.control}
-                    name="otdPrice"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>
-                          Out-the-Door Price ($) <span className="opacity-50">(Optional)</span>
-                        </FormLabel>
-                        <FormControl>
-                          <Input 
-                            type="text" 
-                            inputMode="decimal"
-                            placeholder="e.g., 34,500" 
-                            className="placeholder:opacity-50"
-                            {...field}
-                            value={field.value ?? ''}
-                            onChange={(e) => field.onChange(e.target.value ? parseFloat(e.target.value) : undefined)}
-                          />
-                        </FormControl>
-                        <FormDescription>Total price including taxes, fees, etc.</FormDescription>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-                  <FormField
-                    control={form.control}
-                    name="rebates"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>
-                          Rebates/Incentives ($) <span className="opacity-50">(Optional)</span>
-                        </FormLabel>
-                        <FormControl>
-                          <Input 
-                            type="text" 
-                            inputMode="decimal"
-                            placeholder="e.g., 2,000" 
-                            className="placeholder:opacity-50"
-                            {...field}
-                            value={field.value ?? ''}
-                            onChange={(e) => field.onChange(e.target.value ? parseFloat(e.target.value) : undefined)}
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-
-                </CardContent>
-              </Card>
-
-              {/* Deal Details */}
-              <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center space-x-2">
-                    <Calendar className="h-5 w-5" />
-                    <span>Deal Details</span>
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="grid gap-6 md:grid-cols-2">
-                  <FormField
-                    control={form.control}
-                    name="dealDate"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Deal Date</FormLabel>
-                        <FormControl>
-                          <Input type="date" {...field} />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-                  <FormField
-                    control={form.control}
-                    name="dealerName"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>
-                          Dealer Name <span className="opacity-50">(Optional)</span>
-                        </FormLabel>
-                        <FormControl>
-                          <Input placeholder="ABC Honda" className="placeholder:opacity-50" {...field} />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-                  <FormField
-                    control={form.control}
-                    name="dealerLocation"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>
-                          Dealer Location <span className="opacity-50">(Optional)</span>
-                        </FormLabel>
-                        <FormControl>
-                          <Input placeholder="San Francisco, CA" className="placeholder:opacity-50" {...field} />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-                  <FormField
-                    control={form.control}
-                    name="isLeased"
-                    render={({ field }) => (
-                      <FormItem className="flex flex-row items-start space-x-3 space-y-0">
-                        <FormControl>
-                          <Checkbox
-                            checked={field.value}
-                            onCheckedChange={field.onChange}
-                          />
-                        </FormControl>
-                        <div className="space-y-1 leading-none">
-                          <FormLabel>This is a lease deal</FormLabel>
-                        </div>
-                      </FormItem>
-                    )}
-                  />
-
-                  {!isLeased && (
-                    <>
-                      <FormField
-                        control={form.control}
-                        name="financingRate"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>
-                              Financing Rate (%) <span className="opacity-50">(Optional)</span>
-                            </FormLabel>
-                            <FormControl>
-                              <Input 
-                                type="text" 
-                                inputMode="decimal"
-                                placeholder="e.g., 5.5" 
-                                className="placeholder:opacity-50"
-                                {...field}
-                                value={field.value ?? ''}
-                                onChange={(e) => field.onChange(e.target.value ? parseFloat(e.target.value) : undefined)}
-                              />
-                            </FormControl>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-
-                      <FormField
-                        control={form.control}
-                        name="financingTerm"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>
-                              Financing Term (months) <span className="opacity-50">(Optional)</span>
-                            </FormLabel>
-                            <FormControl>
-                              <Input 
-                                type="text" 
-                                inputMode="numeric"
-                                placeholder="e.g., 60" 
-                                className="placeholder:opacity-50"
-                                {...field}
-                                value={field.value ?? ''}
-                                onChange={(e) => field.onChange(e.target.value ? parseInt(e.target.value) : undefined)}
-                              />
-                            </FormControl>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-
-                      <FormField
-                        control={form.control}
-                        name="downPayment"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>
-                              Down Payment ($) <span className="opacity-50">(Optional)</span>
-                            </FormLabel>
-                            <FormControl>
-                              <Input 
-                                type="text" 
-                                inputMode="decimal"
-                                placeholder="e.g., 5,000" 
-                                className="placeholder:opacity-50"
-                                {...field}
-                                value={field.value ?? ''}
-                                onChange={(e) => field.onChange(e.target.value ? parseFloat(e.target.value) : undefined)}
-                              />
-                            </FormControl>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-                    </>
-                  )}
-
-                  {isLeased && (
-                    <>
-                      <FormField
-                        control={form.control}
-                        name="leaseTermMonths"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>
-                              Lease Term (months) <span className="opacity-50">(Optional)</span>
-                            </FormLabel>
-                            <FormControl>
-                              <Input 
-                                type="text" 
-                                inputMode="numeric"
-                                placeholder="e.g., 36" 
-                                className="placeholder:opacity-50"
-                                {...field}
-                                value={field.value ?? ''}
-                                onChange={(e) => field.onChange(e.target.value ? parseInt(e.target.value) : undefined)}
-                              />
-                            </FormControl>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-
-                      <FormField
-                        control={form.control}
-                        name="mileageAllowance"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>
-                              Annual Mileage Allowance <span className="opacity-50">(Optional)</span>
-                            </FormLabel>
-                            <FormControl>
-                              <Input 
-                                type="text" 
-                                inputMode="numeric"
-                                placeholder="e.g., 12,000" 
-                                className="placeholder:opacity-50"
-                                {...field}
-                                value={field.value ?? ''}
-                                onChange={(e) => field.onChange(e.target.value ? parseInt(e.target.value) : undefined)}
-                              />
-                            </FormControl>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-                    </>
-                  )}
-
-                  <FormField
-                    control={form.control}
-                    name="monthlyPayment"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>
-                          Monthly Payment ($) <span className="opacity-50">(Optional)</span>
-                        </FormLabel>
-                        <FormControl>
-                          <Input 
-                            type="text" 
-                            inputMode="decimal"
-                            placeholder="e.g., 450" 
-                            className="placeholder:opacity-50"
-                            {...field}
-                            value={field.value ?? ''}
-                            onChange={(e) => field.onChange(e.target.value ? parseFloat(e.target.value) : undefined)}
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                </CardContent>
-              </Card>
-
-              {/* Additional Information */}
-              <Card>
-                <CardHeader>
-                  <CardTitle>Additional Information</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <FormField
-                    control={form.control}
-                    name="notes"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>
-                          Notes <span className="opacity-50">(Optional)</span>
-                        </FormLabel>
-                        <FormControl>
-                          <Textarea 
-                            placeholder="Share any additional details about your deal, negotiation process, or tips for other buyers..."
-                            className="min-h-[100px]"
-                            {...field}
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                </CardContent>
-              </Card>
-
-              <div className="flex justify-end space-x-4">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => router.push('/deals')}
-                  disabled={isSubmitting}
-                >
-                  Cancel
-                </Button>
-                <Button type="submit" disabled={isSubmitting}>
-                  {isSubmitting ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                      Submitting...
-                    </>
-                  ) : (
-                    'Submit'
-                  )}
-                </Button>
-              </div>
-            </form>
-          </Form>
+          )}
         </div>
-      </div>
+
+        <Form {...form}>
+          <form
+            className="space-y-4"
+            onSubmit={form.handleSubmit(onSubmit, (errors) => {
+              const details = optionalDetails.current
+              if (details && Object.keys(errors).some(name => details.querySelector(`[name="${name}"]`))) {
+                details.open = true
+              }
+            })}
+          >
+            <div className="grid gap-4 rounded-lg border bg-white p-4 sm:grid-cols-2 sm:p-6">
+              <FormField
+                control={form.control}
+                name="makeId"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Make</FormLabel>
+                    <Select
+                      onValueChange={(value) => {
+                        if (value === '__add_custom__') {
+                          setShowCustomMake(true)
+                          return
+                        }
+                        field.onChange(value)
+                      }}
+                      value={field.value}
+                    >
+                      <FormControl>
+                        <SelectTrigger ref={field.ref} onBlur={field.onBlur}>
+                          <SelectValue placeholder="Select make" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        {Array.isArray(makes) && makes.length > 0 && makes.map((make) => (
+                          <SelectItem key={make.id} value={make.id}>
+                            {make.name}
+                          </SelectItem>
+                        ))}
+                        <SelectItem
+                          value="__add_custom__"
+                          onClick={(e) => {
+                            e.preventDefault()
+                            setShowCustomMake(true)
+                          }}
+                          className="text-blue-600 font-medium"
+                        >
+                          + Add Custom Make
+                        </SelectItem>
+                        {makes.length === 0 && (
+                          <SelectItem value="__loading__" disabled>
+                            Loading makes...
+                          </SelectItem>
+                        )}
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+
+                    {/* Custom Make Input */}
+                    {showCustomMake && (
+                      <div className="mt-2 p-3 border rounded-md bg-blue-50">
+                        <div className="flex items-center gap-2">
+                          <Input
+                            placeholder="Enter custom make name"
+                            value={customMakeName}
+                            onChange={(e) => setCustomMakeName(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault()
+                                createCustomMake()
+                              }
+                            }}
+                          />
+                          <Button
+                            type="button"
+                            onClick={createCustomMake}
+                            disabled={isCreatingMake || !customMakeName.trim()}
+                            size="sm"
+                          >
+                            {isCreatingMake ? (
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                            ) : (
+                              'Add'
+                            )}
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => {
+                              setShowCustomMake(false)
+                              setCustomMakeName('')
+                            }}
+                            size="sm"
+                          >
+                            Cancel
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="modelId"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Model</FormLabel>
+                    <Select
+                      onValueChange={(value) => {
+                        if (value === '__add_custom_model__') {
+                          setShowCustomModel(true)
+                          return
+                        }
+                        field.onChange(value)
+                      }}
+                      value={field.value}
+                      disabled={!selectedMakeId}
+                    >
+                      <FormControl>
+                        <SelectTrigger ref={field.ref} onBlur={field.onBlur}>
+                          <SelectValue placeholder="Select model" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        {Array.isArray(filteredModels) && filteredModels.length > 0 && filteredModels.map((model) => (
+                          <SelectItem key={model.id} value={model.id}>
+                            {model.name}
+                          </SelectItem>
+                        ))}
+                        {selectedMakeId && (
+                          <SelectItem
+                            value="__add_custom_model__"
+                            onClick={(e) => {
+                              e.preventDefault()
+                              setShowCustomModel(true)
+                            }}
+                            className="text-blue-600 font-medium"
+                          >
+                            + Add Custom Model
+                          </SelectItem>
+                        )}
+                        {!selectedMakeId && (
+                          <SelectItem value="__select_make_first__" disabled>
+                            Select a make first
+                          </SelectItem>
+                        )}
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+
+                    {/* Custom Model Input */}
+                    {showCustomModel && (
+                      <div className="mt-2 p-3 border rounded-md bg-blue-50">
+                        <div className="flex items-center gap-2">
+                          <Input
+                            placeholder="Enter custom model name"
+                            value={customModelName}
+                            onChange={(e) => setCustomModelName(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault()
+                                createCustomModel()
+                              }
+                            }}
+                          />
+                          <Button
+                            type="button"
+                            onClick={createCustomModel}
+                            disabled={isCreatingModel || !customModelName.trim()}
+                            size="sm"
+                          >
+                            {isCreatingModel ? (
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                            ) : (
+                              'Add'
+                            )}
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => {
+                              setShowCustomModel(false)
+                              setCustomModelName('')
+                            }}
+                            size="sm"
+                          >
+                            Cancel
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="year"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Model year</FormLabel>
+                    <Select value={field.value?.toString()} onValueChange={(value) => field.onChange(Number(value))}>
+                      <FormControl>
+                        <SelectTrigger ref={field.ref} onBlur={field.onBlur}>
+                          <SelectValue placeholder="Select year" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        {years.map((year) => (
+                          <SelectItem key={year} value={year.toString()}>
+                            {year}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="dealDate"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Deal date</FormLabel>
+                    <FormControl>
+                      <Input type="date" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="msrp"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Sticker price (MSRP)</FormLabel>
+                    <FormControl>
+                      <NumberInput
+                        {...field}
+                        currency
+                        placeholder="e.g., 35,000"
+                        className="placeholder:opacity-50"
+                      />
+                    </FormControl>
+                    <FormDescription>Price on the window sticker, in dollars.</FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="sellingPrice"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Sale price</FormLabel>
+                    <FormControl>
+                      <NumberInput
+                        {...field}
+                        currency
+                        placeholder="e.g., 32,000"
+                        className="placeholder:opacity-50"
+                      />
+                    </FormControl>
+                    <FormDescription>What you paid before taxes and fees, in dollars.</FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </div>
+
+            <details ref={optionalDetails} className="rounded-lg border bg-white">
+              <summary className="cursor-pointer rounded-lg px-4 py-3 font-medium text-gray-900 focus-visible:outline-2 sm:px-6">
+                Add optional details
+              </summary>
+              <div className="grid gap-4 border-t p-4 sm:grid-cols-2 sm:p-6">
+                <FormField
+                  control={form.control}
+                  name="trim"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Trim</FormLabel>
+                      <FormControl>
+                        <Input placeholder="e.g., LX, EX, Sport" className="placeholder:opacity-50" {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="exteriorColor"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Exterior Color</FormLabel>
+                      <FormControl>
+                        <Input placeholder="e.g., Deep Blue" className="placeholder:opacity-50" {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="interiorColor"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Interior Color</FormLabel>
+                      <FormControl>
+                        <Input placeholder="e.g., Black" className="placeholder:opacity-50" {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="otdPrice"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Out-the-Door Price ($)</FormLabel>
+                      <FormControl>
+                        <NumberInput
+                          {...field}
+                          currency
+                          placeholder="e.g., 34,500"
+                          className="placeholder:opacity-50"
+                        />
+                      </FormControl>
+                      <FormDescription>Total price including taxes, fees, etc.</FormDescription>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="rebates"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Rebates/Incentives ($)</FormLabel>
+                      <FormControl>
+                        <NumberInput
+                          {...field}
+                          currency
+                          placeholder="e.g., 2,000"
+                          className="placeholder:opacity-50"
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="dealerName"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Dealer Name</FormLabel>
+                      <FormControl>
+                        <Input placeholder="ABC Honda" className="placeholder:opacity-50" {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="dealerLocation"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Dealer Location</FormLabel>
+                      <FormControl>
+                        <Input placeholder="San Francisco, CA" className="placeholder:opacity-50" {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="isLeased"
+                  render={({ field }) => (
+                    <FormItem className="flex flex-row items-start space-x-3 space-y-0">
+                      <FormControl>
+                        <Checkbox
+                          checked={field.value}
+                          onCheckedChange={field.onChange}
+                        />
+                      </FormControl>
+                      <div className="space-y-1 leading-none">
+                        <FormLabel>This is a lease deal</FormLabel>
+                      </div>
+                    </FormItem>
+                  )}
+                />
+
+                {!isLeased && (
+                  <>
+                    <FormField
+                      control={form.control}
+                      name="financingRate"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Financing Rate (%)</FormLabel>
+                          <FormControl>
+                            <NumberInput
+                              {...field}
+                              placeholder="e.g., 5.5"
+                              className="placeholder:opacity-50"
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+
+                    <FormField
+                      control={form.control}
+                      name="financingTerm"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Financing Term (months)</FormLabel>
+                          <FormControl>
+                            <NumberInput
+                              {...field}
+                              inputMode="numeric"
+                              placeholder="e.g., 60"
+                              className="placeholder:opacity-50"
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+
+                    <FormField
+                      control={form.control}
+                      name="downPayment"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Down Payment ($)</FormLabel>
+                          <FormControl>
+                            <NumberInput
+                              {...field}
+                              currency
+                              placeholder="e.g., 5,000"
+                              className="placeholder:opacity-50"
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  </>
+                )}
+
+                {isLeased && (
+                  <>
+                    <FormField
+                      control={form.control}
+                      name="leaseTermMonths"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Lease Term (months)</FormLabel>
+                          <FormControl>
+                            <NumberInput
+                              {...field}
+                              inputMode="numeric"
+                              placeholder="e.g., 36"
+                              className="placeholder:opacity-50"
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+
+                    <FormField
+                      control={form.control}
+                      name="mileageAllowance"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Annual Mileage Allowance</FormLabel>
+                          <FormControl>
+                            <NumberInput
+                              {...field}
+                              inputMode="numeric"
+                              placeholder="e.g., 12,000"
+                              className="placeholder:opacity-50"
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  </>
+                )}
+
+                <FormField
+                  control={form.control}
+                  name="monthlyPayment"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Monthly Payment ($)</FormLabel>
+                      <FormControl>
+                        <NumberInput
+                          {...field}
+                          currency
+                          placeholder="e.g., 450"
+                          className="placeholder:opacity-50"
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="notes"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Notes</FormLabel>
+                      <FormControl>
+                        <Textarea
+                          placeholder="Anything else buyers should know?"
+                          className="min-h-[100px]"
+                          {...field}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </div>
+            </details>
+
+            <div className="flex flex-wrap justify-end gap-3">
+              <Button type="button" variant="outline" onClick={() => router.push('/deals')} disabled={isSubmitting}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={isSubmitting}>
+                {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
+                {isSubmitting ? 'Publishing...' : 'Publish price report'}
+              </Button>
+            </div>
+          </form>
+        </Form>
+      </main>
     </div>
+  )
+}
+
+export default function NewDealPage() {
+  return (
+    <Suspense fallback={<p role="status" className="p-6">Loading price report form…</p>}>
+      <NewDealForm />
+    </Suspense>
   )
 }

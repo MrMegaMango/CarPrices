@@ -7,6 +7,7 @@ import { authOptions } from '@/lib/auth'
 import { z } from 'zod'
 import { randomBytes, createHash } from 'crypto'
 import { extractState } from '@/lib/states'
+import { GUEST_COOKIE, PREVIEW_LIMIT, getGuestId, getReportAccess, privateReportHeaders, publicReport, reportJoins } from '@/lib/report-access'
 
 const dealSchema = z.object({
   makeId: z.string(),
@@ -36,7 +37,9 @@ const dealSchema = z.object({
 
 export async function GET(request: NextRequest) {
   try {
-    const { searchParams } = new URL(request.url)
+    const { canBrowseAll } = await getReportAccess(request)
+    // The preview is the same set for every visitor, including filtered and paginated requests.
+    const searchParams = canBrowseAll ? request.nextUrl.searchParams : new URLSearchParams()
     
     const makeId = searchParams.get('makeId')
     const modelId = searchParams.get('modelId')
@@ -47,29 +50,7 @@ export async function GET(request: NextRequest) {
     const sortBy = searchParams.get('sortBy') || 'date'
     const sortOrder = searchParams.get('sortOrder') || 'desc'
     const page = parseInt(searchParams.get('page') || '1')
-    const limit = parseInt(searchParams.get('limit') || '20')
-
-    const where: {
-      isPublic: boolean
-      makeId?: string
-      modelId?: string
-      year?: number
-      sellingPrice?: {
-        gte?: number
-        lte?: number
-      }
-    } = {
-      isPublic: true,
-    }
-
-    if (makeId) where.makeId = makeId
-    if (modelId) where.modelId = modelId
-    if (year) where.year = parseInt(year)
-    if (minPrice || maxPrice) {
-      where.sellingPrice = {}
-      if (minPrice) where.sellingPrice.gte = parseInt(minPrice) * 100 // Convert to cents
-      if (maxPrice) where.sellingPrice.lte = parseInt(maxPrice) * 100 // Convert to cents
-    }
+    const limit = canBrowseAll ? parseInt(searchParams.get('limit') || '20') : PREVIEW_LIMIT
 
     // Build dynamic SQL safely with positional parameters (no nested template fragments)
     const conditions: string[] = ['d."isPublic" = true']
@@ -123,17 +104,10 @@ export async function GET(request: NextRequest) {
     const offsetVal = (page - 1) * limit
 
     const dealsQuery = `
-      select 
-        d.*,
-        json_build_object('id', ma.id, 'name', ma.name) as make,
-        json_build_object('id', mo.id, 'name', mo.name) as model,
-        json_build_object('id', u.id, 'name', u.name, 'email', u.email) as user
-      from car_deals d
-      join car_makes ma on ma.id = d."makeId"
-      join car_models mo on mo.id = d."modelId"
-      left join users u on u.id = d."userId"
+      select ${publicReport} as report
+      ${reportJoins}
       where ${conditions.join(' and ')}
-      order by ${orderByColumn} ${orderByDirection}
+      order by ${orderByColumn} ${orderByDirection}, d.id desc
       offset $${params.length + 1}
       limit $${params.length + 2}
     `
@@ -141,7 +115,7 @@ export async function GET(request: NextRequest) {
     const deals = await sql(
       dealsQuery,
       [...params, offsetVal, limit]
-    ) as Array<Record<string, unknown>>
+    ) as Array<{ report: Record<string, unknown> }>
 
     const countQuery = `
       select count(*)::int as count
@@ -155,14 +129,15 @@ export async function GET(request: NextRequest) {
     const total = totalRows[0]?.count ?? 0
 
     return NextResponse.json({
-      deals,
+      deals: deals.map(row => row.report),
+      access: { canBrowseAll, previewLimit: PREVIEW_LIMIT },
       pagination: {
         page,
         limit,
         total,
-        pages: Math.ceil(total / limit),
+        pages: canBrowseAll ? Math.ceil(total / limit) : 1,
       },
-    })
+    }, { headers: privateReportHeaders })
   } catch (error) {
     console.error('Error fetching deals:', error)
     return NextResponse.json(
@@ -187,19 +162,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Build guest identifiers: device cookie (guestId) and IP hash (guestIpHash)
-    let guestId: string | null = null
-    try {
-      // Read cookie if provided via headers (NextRequest cookies())
-      const cookieHeader = request.headers.get('cookie') || ''
-      const match = cookieHeader.match(/cd_anon_id=([^;]+)/)
-      guestId = match ? decodeURIComponent(match[1]) : null
-    } catch {
-      guestId = null
-    }
-
-    if (!guestId) {
-      guestId = randomBytes(16).toString('hex')
-    }
+    const guestId = getGuestId(request) ?? randomBytes(16).toString('hex')
 
     // Derive IP: trust x-forwarded-for or x-real-ip headers
     const ipHeader = request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || ''
@@ -280,27 +243,21 @@ export async function POST(request: NextRequest) {
         ${dealData.financingTerm ?? null}, ${dealData.downPayment ?? null}, ${dealData.monthlyPayment ?? null}, ${dealData.notes ?? null}, ${dealData.isLeased},
         ${dealData.leaseTermMonths ?? null}, ${dealData.mileageAllowance ?? null}, false, true, ${guestId}, ${guestIpHash}, CURRENT_TIMESTAMP
       )
-      returning *
-    ` as Array<Record<string, unknown>>
+      returning (to_jsonb(car_deals) - 'guestId' - 'guestIpHash') || jsonb_build_object(
+        'make', (select jsonb_build_object('id', id, 'name', name)
+                 from car_makes where id = car_deals."makeId"),
+        'model', (select jsonb_build_object('id', id, 'name', name)
+                  from car_models where id = car_deals."modelId"),
+        'user', (select jsonb_build_object('id', id, 'name', name, 'email', email)
+                 from users where id = car_deals."userId")
+      ) as report
+    ` as Array<{ report: Record<string, unknown> }>
 
-    const dealRow = inserted[0] as { makeId: string; modelId: string; userId: string }
-    const makeRow = await sql`select id, name from car_makes where id = ${dealRow.makeId}` as Array<{ id: string; name: string }>
-    const modelRow = await sql`select id, name from car_models where id = ${dealRow.modelId}` as Array<{ id: string; name: string }>
-    const userRow = await sql`select id, name, email from users where id = ${dealRow.userId}` as Array<{ id: string; name: string | null; email: string }>
-
-    const deal = {
-      ...dealRow,
-      make: makeRow[0],
-      model: modelRow[0],
-      user: userRow[0],
-    }
-
-    // If we minted a new anon cookie, set it in response for future submissions
-    const response = NextResponse.json(deal, { status: 201 })
-    const hadCookie = request.headers.get('cookie')?.includes('cd_anon_id=')
-    if (!hadCookie) {
-      response.headers.append('Set-Cookie', `cd_anon_id=${encodeURIComponent(guestId)}; Path=/; Max-Age=${60 * 60 * 24 * 365}; SameSite=Lax`)
-    }
+    const response = NextResponse.json(inserted[0].report, { status: 201, headers: privateReportHeaders })
+    response.cookies.set(GUEST_COOKIE, guestId, {
+      path: '/', httpOnly: true, sameSite: 'lax', secure: request.nextUrl.protocol === 'https:',
+      maxAge: 60 * 60 * 24 * 365,
+    })
     return response
   } catch (error) {
     console.error('Error creating deal:', error)

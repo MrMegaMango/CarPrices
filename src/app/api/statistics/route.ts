@@ -1,7 +1,8 @@
-import { NextResponse } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
 import { sql } from '@/lib/db'
+import { PREVIEW_LIMIT, getReportAccess, privateReportHeaders } from '@/lib/report-access'
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
     // Total public deals
     const totalDealsResult = await sql`
@@ -149,7 +150,7 @@ export async function GET() {
       uniqueModels: qf?.uniqueModels ?? 0,
     }
 
-    // 5 most recent deals
+    const { canBrowseAll } = await getReportAccess(request)
     const recentDealsResult = await sql`
       select
         d.year,
@@ -162,8 +163,8 @@ export async function GET() {
       join car_makes m on m.id = d."makeId"
       join car_models mo on mo.id = d."modelId"
       where d."isPublic" = true
-      order by d."createdAt" desc
-      limit 5
+      order by d."createdAt" desc, d.id desc
+      limit ${canBrowseAll ? 5 : PREVIEW_LIMIT}
     ` as Array<{
       year: number
       make: string
@@ -194,7 +195,7 @@ export async function GET() {
       topModels,
       quickFacts,
       recentDeals,
-    })
+    }, { headers: privateReportHeaders })
   } catch (error) {
     console.error('Error fetching statistics:', error)
     return NextResponse.json(
