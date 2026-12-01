@@ -41,6 +41,7 @@ export default function PrivacyPage() {
           <h2 className="text-xl font-semibold mt-6">Cookies</h2>
           <p>
             We may use cookies for sign in and basic analytics necessary to operate the service.
+            If you choose “I’m just shopping,” a cookie remembers that choice in this browser for one year.
           </p>
 
           <h2 className="text-xl font-semibold mt-6">Your choices</h2>

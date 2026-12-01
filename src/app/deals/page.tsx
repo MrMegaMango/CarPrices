@@ -3,13 +3,14 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { Loader2, LockKeyhole } from 'lucide-react'
+import { ArrowRight, Loader2 } from 'lucide-react'
+import { ContinueShopping } from '@/components/continue-shopping'
 import { Navigation } from '@/components/navigation'
 import { DealFilters } from '@/components/deal-filters'
 import { DealCard } from '@/components/deal-card'
 import { Button } from '@/components/ui/button'
 import {
-  Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader,
+  Dialog, DialogContent, DialogDescription, DialogHeader,
   DialogTitle, DialogTrigger,
 } from '@/components/ui/dialog'
 import type { CarDealWithRelations, CarMake, CarModel } from '@/types'
@@ -52,6 +53,8 @@ function BrowseReports() {
   const [filterVersion, setFilterVersion] = useState(0)
   const restoreFiltersAt = useRef<string | null>(null)
   const canBrowseAll = result?.access.canBrowseAll
+  const reportCount = useRef<HTMLParagraphElement>(null)
+  const focusAfterContinue = useRef(false)
 
   const fetchDeals = useCallback(async (page: number) => {
     activeRequest.current?.abort()
@@ -121,6 +124,13 @@ function BrowseReports() {
     }
   }, [query])
 
+  useEffect(() => {
+    if (focusAfterContinue.current && !loading && canBrowseAll) {
+      reportCount.current?.focus()
+      focusAfterContinue.current = false
+    }
+  }, [canBrowseAll, loading])
+
   const resetFilters = () => {
     restoreFiltersAt.current = ''
     router.replace('/deals', { scroll: false })
@@ -151,7 +161,7 @@ function BrowseReports() {
 
       {pagination && !waitingForFirstPage && !(error && requestedPage === 1) && (
         <>
-          <p className="text-sm text-gray-600" aria-live="polite">
+          <p ref={reportCount} tabIndex={-1} className="text-sm text-gray-600" aria-live="polite">
             {canBrowseAll
               ? pagination.total + (pagination.total === 1 ? ' price report found' : ' price reports found')
               : 'Free preview · ' + deals.length + ' of ' + pagination.total + ' reports'}
@@ -176,25 +186,21 @@ function BrowseReports() {
               <Dialog>
                 <DialogTrigger asChild>
                   <Button size="lg" className="min-h-11">
-                    <LockKeyhole aria-hidden="true" />
-                    {pagination.total > deals.length ? 'See all ' + pagination.total + ' reports' : 'Unlock report filters'}
+                    {pagination.total > deals.length ? 'See all ' + pagination.total + ' reports' : 'Browse and filter reports'}
+                    <ArrowRight aria-hidden="true" />
                   </Button>
                 </DialogTrigger>
                 <DialogContent data-engagement-module="unlock-dialog" className="w-[calc(100%-2rem)] max-w-md rounded-xl">
                   <DialogHeader className="pr-4 text-left">
-                    <DialogTitle className="text-xl">What did you pay for your car?</DialogTitle>
+                    <DialogTitle className="text-xl">Bought a car recently?</DialogTitle>
                     <DialogDescription className="text-base">
-                      Share your own car price to unlock all reports and filters. You can submit as a guest.
+                      Share what you paid to help other buyers, or keep browsing for free.
                     </DialogDescription>
                   </DialogHeader>
-                  <DialogFooter className="gap-2 sm:space-x-0">
-                    <DialogClose asChild>
-                      <Button className="min-h-11" variant="outline">Back to preview</Button>
-                    </DialogClose>
-                    <Button className="min-h-11" asChild>
-                      <Link href="/deals/new">Share my price</Link>
-                    </Button>
-                  </DialogFooter>
+                  <ContinueShopping onContinue={() => {
+                    focusAfterContinue.current = true
+                    void fetchDeals(1)
+                  }} />
                 </DialogContent>
               </Dialog>
             </div>

@@ -30,7 +30,7 @@ export async function GET(
 
     if (!row.report) {
       return NextResponse.json(
-        { code: 'REPORT_REQUIRED', error: 'Share your price report to view this deal.' },
+        { code: 'PREVIEW_LIMIT', error: 'Choose to continue shopping or share a purchase price to view this report.' },
         { status: 403, headers: privateReportHeaders }
       )
     }

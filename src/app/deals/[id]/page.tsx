@@ -1,9 +1,10 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
-import { AlertCircle, ArrowLeft, LockKeyhole } from 'lucide-react'
+import { AlertCircle, ArrowLeft } from 'lucide-react'
+import { ContinueShopping } from '@/components/continue-shopping'
 import { DealCard } from '@/components/deal-card'
 import { Button } from '@/components/ui/button'
 import type { CarDealWithRelations } from '@/types'
@@ -16,6 +17,8 @@ export default function DealDetailPage() {
   const { id } = useParams<{ id: string }>()
   const [result, setResult] = useState<ReportResult | null>(null)
   const [attempt, setAttempt] = useState(0)
+  const reportTitle = useRef<HTMLHeadingElement>(null)
+  const focusAfterContinue = useRef(false)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -32,7 +35,7 @@ export default function DealDetailPage() {
         }
         const data = await response.json()
         if (controller.signal.aborted) return
-        if (response.status === 403 && data.code === 'REPORT_REQUIRED') {
+        if (response.status === 403 && (data.code === 'PREVIEW_LIMIT' || data.code === 'REPORT_REQUIRED')) {
           setResult({ id, status: 'locked' })
         } else if (response.ok) {
           setResult({ id, status: 'ready', deal: data })
@@ -46,6 +49,18 @@ export default function DealDetailPage() {
     void fetchDeal()
     return () => controller.abort()
   }, [id, attempt])
+
+  useEffect(() => {
+    if (focusAfterContinue.current && result?.id === id && result.status === 'ready') {
+      reportTitle.current?.focus()
+      focusAfterContinue.current = false
+    }
+  }, [id, result])
+
+  const reloadReport = () => {
+    setResult(null)
+    setAttempt(value => value + 1)
+  }
 
   if (result?.id !== id) {
     return (
@@ -63,19 +78,17 @@ export default function DealDetailPage() {
     return (
       <main className="mx-auto max-w-lg px-4 py-12">
         <div data-engagement-module="locked" className="rounded-xl border bg-white p-6 sm:p-8">
-          <LockKeyhole aria-hidden="true" className="mb-4 size-6 text-blue-700" />
-          <h1 className="text-2xl font-bold text-gray-900">Share your price to see this report</h1>
-          <p className="mt-2 text-gray-600">
-            Submit your own car price to unlock every buyer’s report. You can submit as a guest.
+          <h1 className="text-2xl font-bold text-gray-900">View this price report</h1>
+          <p className="mt-2 mb-6 text-gray-600">
+            Share what you paid to help other buyers, or continue straight to this report.
           </p>
-          <div className="mt-6 flex flex-col gap-2 sm:flex-row">
-            <Button className="min-h-11" asChild>
-              <Link href={{ pathname: '/deals/new', query: { report: id } }}>Share my price</Link>
-            </Button>
-            <Button className="min-h-11" variant="outline" asChild>
-              <Link href="/deals">Browse the free preview</Link>
-            </Button>
-          </div>
+          <ContinueShopping reportId={id} onContinue={() => {
+            focusAfterContinue.current = true
+            reloadReport()
+          }} />
+          <Link className="mt-4 inline-flex min-h-11 items-center text-sm text-gray-600 underline" href="/deals">
+            Browse the free preview
+          </Link>
         </div>
       </main>
     )
@@ -92,7 +105,7 @@ export default function DealDetailPage() {
           </h1>
           <div className="flex flex-wrap justify-center gap-2">
             {!missing && (
-              <Button onClick={() => { setResult(null); setAttempt(value => value + 1) }}>Try again</Button>
+              <Button onClick={reloadReport}>Try again</Button>
             )}
             <Button variant="outline" asChild>
               <Link href="/deals"><ArrowLeft aria-hidden="true" />Browse reports</Link>
@@ -114,7 +127,7 @@ export default function DealDetailPage() {
               Back to deals
             </Link>
           </Button>
-          <h1 className="text-3xl font-bold text-gray-900 mb-2">
+          <h1 ref={reportTitle} tabIndex={-1} className="text-3xl font-bold text-gray-900 mb-2">
             {deal.year} {deal.make.name} {deal.model.name}
           </h1>
           <p className="text-gray-600">Shared price report from our community</p>
